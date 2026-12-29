@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <title><%= content_for(:title) || "FieldOps Portal 外勤设备巡检平台" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+    <%= stylesheet_link_tag "application" %>
+    <%= javascript_include_tag "fieldops", defer: true %>
+  </head>
+
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <%= link_to "FieldOps Portal 外勤巡检平台", root_path, class: "brand" %>
+        <nav class="nav-links" aria-label="主导航">
+          <%= link_to "巡检工单列表", inspections_path, class: "nav-link btn-action" %>
+          <%= link_to "新建巡检工单", new_inspection_path, class: "btn btn-action", id: "new-inspection-btn" %>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <% if notice.present? %>
+        <div class="flash-notice" role="status"><%= notice %></div>
+      <% end %>
+      <%= yield %>
+    </main>
+  </body>
+</html>

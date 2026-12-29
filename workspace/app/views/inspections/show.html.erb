@@ -1,0 +1,18 @@
+<section class="card">
+  <h1>巡检工单详情：<%= @ticket.ticket_no %></h1>
+
+  <div class="detail-grid">
+    <p><strong>站点：</strong><%= @ticket.site.name %>（<%= @ticket.site.region %> · <%= @ticket.site.address %>）</p>
+    <p><strong>设备名称：</strong><%= @ticket.equipment_name %></p>
+    <p><strong>巡检员：</strong><%= @ticket.inspector_name %></p>
+    <p><strong>紧急程度：</strong><span class="badge badge--<%= @ticket.priority %>"><%= @ticket.priority %></span></p>
+    <p><strong>当前状态：</strong><span class="badge"><%= @ticket.status %></span></p>
+    <p><strong>实测温度：</strong><%= format("%.1f", @ticket.temperature_c) %> °C</p>
+    <p><strong>巡检时间：</strong><%= @ticket.inspected_at.utc.iso8601 %></p>
+    <p><strong>巡检备注：</strong><%= @ticket.notes.presence || "无" %></p>
+  </div>
+
+  <div class="form-actions">
+    <%= link_to "返回巡检列表", inspections_path, class: "btn btn-secondary btn-action" %>
+  </div>
+</section>

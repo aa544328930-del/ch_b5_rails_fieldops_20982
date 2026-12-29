@@ -1,0 +1,23 @@
+# Command: cd workspace && bundle exec rails test && node ../verifier/verify_responsive.mjs --target workspace
+# Environment: ruby 3.3.14 (2026-11-19 revision f4c37f481b) [x64-mingw-ucrt] | Rails 7.2.4 | Node v22.24.0
+# Timestamp (UTC): 2026-12-29T15:36:17Z
+
+## 1. Backend Regression Suite (inspections_regression_test.rb) -> exit=0
+Run options: --seed 31597
+
+# Running:
+
+..
+
+Finished in 0.329009s, 6.0789 runs/s, 69.9069 assertions/s.
+2 runs, 23 assertions, 0 failures, 0 errors, 0 skips
+
+## 2. Playwright 3-Viewport Verifier Against Unmodified Baseline -> exit=1
+[PASS] desktop_1440_regression: scrollWidth=1440/1440, minFont=16px, newBtn=true, detail=true, created=true
+[FAIL] tablet_768_zero_overflow_and_no_overlap: scrollWidth=1001/768, newBtn=true(ok), detail=false(#inspections_list a[href^="/inspections/"] clipped outside viewport [0..768]: x=910.1, right=989.0), sidebarOverlap=true
+[FAIL] mobile_375_zero_overflow_and_anti_clip: scrollWidth=1001/375, minFont=16px, visibleDetailButtons=false(detail link #0 vis=true box={"x":910.078125,"y":398.15625,"width":78.921875,"height":24}), newBtn=false
+[FAIL] mobile_375_touch_targets_ge_44px: undersized targets: #new-inspection-btn=114.0x24.0, #main-new-ticket-btn=114.0x24.0, #apply-filter-btn=82.0x24.0, #inspections_list a[href^="/inspections/"]=78.9x24.0, #inspections_list a.page-link=69.4x24.0
+[FAIL] mobile_375_filter_url_persistence: urlAfterFilter=http://127.0.0.1:50613/inspections, selectedAfterReload=
+[FAIL] mobile_375_offline_draft_recovery: stayedOnForm=false, offlineNotice=false, restored=false, persisted=false, cleared=false
+
+SUMMARY (workspace): 1/6 checks passed, 5 failed.

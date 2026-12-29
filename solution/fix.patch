@@ -1,0 +1,579 @@
+diff --git a/app/assets/javascripts/fieldops.js b/app/assets/javascripts/fieldops.js
+index f63adb3..11133ca 100644
+--- a/app/assets/javascripts/fieldops.js
++++ b/app/assets/javascripts/fieldops.js
+@@ -1,8 +1,17 @@
+-// Baseline client controller (contains intentional cross-device defects R3 & R4):
+-// - R3: Turbo Frame partial update swaps #inspections_list DOM without syncing URL via history.pushState.
+-// - R4: No localStorage draft auto-save/recovery or offline submit guard on /inspections/new.
+ (function () {
+-  function fetchFrame(targetUrl) {
++  var DRAFT_KEY = "fieldops_inspection_draft_v1";
++
++  function syncFilterFormFromUrl() {
++    var form = document.getElementById("filter-form");
++    if (!form) return;
++    var params = new URLSearchParams(window.location.search);
++    ["region", "priority", "status", "q"].forEach(function (field) {
++      var el = form.elements[field];
++      if (el) el.value = params.get(field) || "";
++    });
++  }
++
++  function fetchFrame(targetUrl, pushHistory) {
+     return fetch(targetUrl, {
+       headers: { "X-Requested-With": "XMLHttpRequest" }
+     })
+@@ -16,25 +25,165 @@
+         var currentFrame = document.getElementById("inspections_list");
+         if (nextFrame && currentFrame) {
+           currentFrame.innerHTML = nextFrame.innerHTML;
++          if (pushHistory && window.history && window.history.pushState) {
++            window.history.pushState({ frameUrl: targetUrl }, "", targetUrl);
++          }
+         }
+       });
+   }
+ 
+-  document.addEventListener("submit", function (event) {
+-    var form = event.target;
+-    if (form && form.id === "filter-form") {
+-      event.preventDefault();
+-      var params = new URLSearchParams(new FormData(form));
+-      var url = form.action + "?" + params.toString();
+-      fetchFrame(url);
++  function initFilterDrawerAndUrlSync() {
++    var toggleBtn = document.getElementById("filter-toggle-btn");
++    var panelBody = document.getElementById("filter-panel-body");
++    if (toggleBtn && panelBody) {
++      toggleBtn.addEventListener("click", function () {
++        var collapsed = panelBody.classList.toggle("is-collapsed");
++        toggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
++      });
+     }
+-  });
+ 
+-  document.addEventListener("click", function (event) {
+-    var link = event.target.closest("#inspections_list a.page-link");
+-    if (link) {
+-      event.preventDefault();
+-      fetchFrame(link.href);
++    document.addEventListener("submit", function (event) {
++      var form = event.target;
++      if (form && form.id === "filter-form") {
++        event.preventDefault();
++        var raw = new FormData(form);
++        var params = new URLSearchParams();
++        raw.forEach(function (val, key) {
++          var str = String(val).trim();
++          if (str !== "") params.set(key, str);
++        });
++        var qs = params.toString();
++        var url = qs ? form.action + "?" + qs : form.action;
++        fetchFrame(url, true);
++      }
++    });
++
++    document.addEventListener("click", function (event) {
++      var link = event.target.closest("#inspections_list a.page-link");
++      if (link) {
++        event.preventDefault();
++        fetchFrame(link.href, true);
++      }
++    });
++
++    window.addEventListener("popstate", function () {
++      syncFilterFormFromUrl();
++      fetchFrame(window.location.href, false);
++    });
++  }
++
++  /* DRAFT_START */
++  function readDraftFields(form) {
++    var data = {};
++    var controls = form.querySelectorAll('[name^="inspection_ticket["]');
++    controls.forEach(function (el) {
++      data[el.name] = el.value;
++    });
++    return data;
++  }
++
++  function saveDraft(form) {
++    try {
++      var payload = readDraftFields(form);
++      window.localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
++    } catch (_) {
++      // ignore storage quota errors
+     }
++  }
++
++  function restoreDraft(form) {
++    try {
++      var raw = window.localStorage.getItem(DRAFT_KEY);
++      if (!raw) return;
++      var data = JSON.parse(raw);
++      if (!data || typeof data !== "object") return;
++
++      var restoredAny = false;
++      Object.keys(data).forEach(function (name) {
++        var el = form.elements[name];
++        if (el && data[name] !== undefined && data[name] !== null && data[name] !== "") {
++          el.value = data[name];
++          restoredAny = true;
++        }
++      });
++
++      if (restoredAny) {
++        var restoredBanner = document.getElementById("draft-restored-banner");
++        if (restoredBanner) {
++          restoredBanner.textContent = "已自动恢复本地离线巡检草稿，恢复联网后可直接提交入库。";
++          restoredBanner.hidden = false;
++        }
++      }
++    } catch (_) {
++      // ignore corrupt draft
++    }
++  }
++
++  function showOfflineBanner() {
++    var banner = document.getElementById("offline-draft-banner");
++    if (banner) {
++      banner.textContent = "当前处于离线或网络异常状态，表单内容已安全保存为本地草稿；恢复联网后刷新或重新提交即可继续入库。";
++      banner.hidden = false;
++    }
++  }
++
++  function initDraftForm() {
++    var form = document.getElementById("new-inspection-form");
++    if (!form) return;
++
++    restoreDraft(form);
++
++    form.addEventListener("input", function () {
++      saveDraft(form);
++    });
++    form.addEventListener("change", function () {
++      saveDraft(form);
++    });
++
++    form.addEventListener("submit", function (event) {
++      event.preventDefault();
++      saveDraft(form);
++
++      if (typeof navigator !== "undefined" && navigator.onLine === false) {
++        showOfflineBanner();
++        return;
++      }
++
++      fetch(form.action, {
++        method: "POST",
++        body: new FormData(form),
++        headers: { "Accept": "text/html" },
++        redirect: "follow"
++      })
++        .then(function (resp) {
++          if (resp.ok) {
++            try {
++              window.localStorage.removeItem(DRAFT_KEY);
++            } catch (_) {
++              // ignore
++            }
++            window.location.href = resp.url;
++            return;
++          }
++          return resp.text().then(function (html) {
++            var doc = new DOMParser().parseFromString(html, "text/html");
++            var nextMain = doc.querySelector("main.container");
++            var curMain = document.querySelector("main.container");
++            if (nextMain && curMain) {
++              curMain.innerHTML = nextMain.innerHTML;
++              initDraftForm();
++            }
++          });
++        })
++        .catch(function () {
++          showOfflineBanner();
++        });
++    });
++  }
++  /* DRAFT_END */
++
++  document.addEventListener("DOMContentLoaded", function () {
++    initFilterDrawerAndUrlSync();
++    initDraftForm();
+   });
+-})();
++})();
+\ No newline at end of file
+diff --git a/app/assets/stylesheets/application.css b/app/assets/stylesheets/application.css
+index acbf70e..790f621 100644
+--- a/app/assets/stylesheets/application.css
++++ b/app/assets/stylesheets/application.css
+@@ -1,8 +1,3 @@
+-/* Baseline stylesheet (contains intentional cross-device defects R1 & R2):
+- * - R1: .inspections-table forces 1180px min-width without mobile card stacking, causing horizontal overflow on <= 768px.
+- * - R2: Under <= 960px, .filter-sidebar uses absolute overlay positioning colliding with .portal-main buttons,
+- *       and .btn-action uses 24px height (< 44px touch target).
+- */
+ :root {
+   --bg: #f6f8fb;
+   --surface: #ffffff;
+@@ -15,6 +10,8 @@
+   --ok-fg: #14532d;
+   --warn-bg: #fef3c7;
+   --warn-fg: #78350f;
++  --info-bg: #dbeafe;
++  --info-fg: #1e3a8a;
+ }
+ 
+ * {
+@@ -116,6 +113,23 @@ div {
+   font-size: 16px;
+ }
+ 
++.filter-header {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++  margin-bottom: 12px;
++}
++
++.filter-toggle-btn {
++  display: none;
++}
++
++.filter-panel-body.is-collapsed {
++  display: none;
++}
++
+ .toolbar-row {
+   display: flex;
+   flex-wrap: wrap;
+@@ -144,6 +158,8 @@ div {
+ .form-field input,
+ .form-field select,
+ .form-field textarea {
++  width: 100%;
++  min-height: 46px;
+   font-size: 16px;
+   padding: 10px 12px;
+   border: 1px solid var(--border);
+@@ -168,7 +184,10 @@ div {
+   justify-content: center;
+   font-size: 16px;
+   font-weight: 600;
+-  padding: 8px 16px;
++  line-height: 1.4;
++  min-height: 46px;
++  min-width: 48px;
++  padding: 10px 16px;
+   border-radius: 8px;
+   border: 1px solid var(--primary);
+   background: var(--primary);
+@@ -186,15 +205,16 @@ div {
+   color: var(--primary);
+ }
+ 
+-/* Intentional baseline defect R2: 24px button height violates >= 44px mobile touch target */
+ .btn-action {
+-  height: 24px;
+-  min-height: 24px;
+-  line-height: 24px;
+-  padding: 0 8px;
++  min-height: 46px;
++  min-width: 48px;
++  height: auto;
++  line-height: 1.4;
++  padding: 10px 16px;
+ }
+ 
+-.flash-notice {
++.flash-notice,
++.alert-banner {
+   background: var(--ok-bg);
+   color: var(--ok-fg);
+   border: 1px solid #86efac;
+@@ -204,14 +224,25 @@ div {
+   font-size: 16px;
+ }
+ 
++.alert-banner--warn {
++  background: var(--warn-bg);
++  color: var(--warn-fg);
++  border-color: #fcd34d;
++}
++
++.alert-banner--info {
++  background: var(--info-bg);
++  color: var(--info-fg);
++  border-color: #93c5fd;
++}
++
+ .table-wrap {
+-  overflow: visible;
++  width: 100%;
+ }
+ 
+-/* Intentional baseline defect R1: fixed 960px width fits 1440px desktop but overflows <= 768px and 375px viewports */
+ .inspections-table {
+-  width: 960px;
+-  min-width: 960px;
++  width: 100%;
++  min-width: 0;
+   border-collapse: collapse;
+ }
+ 
+@@ -250,18 +281,79 @@ th {
+   margin-bottom: 16px;
+ }
+ 
+-/* Intentional baseline defect R2: absolute filter sidebar overlaps main controls at <= 960px */
+ @media (max-width: 960px) {
+   .portal-layout {
+-    position: relative;
+-    display: block;
++    grid-template-columns: 1fr;
++    position: static;
+   }
+ 
+   .filter-sidebar {
+-    position: absolute;
+-    top: 0;
+-    left: 0;
+-    width: 300px;
+-    z-index: 20;
++    position: static;
++    width: 100%;
++    z-index: auto;
++  }
++
++  .filter-toggle-btn {
++    display: inline-flex;
++  }
++
++  .inspections-table,
++  .inspections-table tbody,
++  .inspections-table tr,
++  .inspections-table td {
++    display: block;
++    width: 100%;
++    min-width: 0;
++  }
++
++  .inspections-table thead {
++    display: none;
++  }
++
++  .inspections-table tr {
++    border: 1px solid var(--border);
++    border-radius: 10px;
++    padding: 12px 14px;
++    margin-bottom: 14px;
++    background: var(--surface);
++  }
++
++  .inspections-table td {
++    display: flex;
++    justify-content: space-between;
++    align-items: center;
++    gap: 12px;
++    padding: 8px 0;
++    border-bottom: 1px solid #f3f4f6;
++    word-break: break-word;
++  }
++
++  .inspections-table td:last-child {
++    border-bottom: 0;
++    padding-top: 12px;
++    justify-content: flex-start;
++  }
++
++  .inspections-table td::before {
++    content: attr(data-label);
++    font-weight: 700;
++    color: var(--muted);
++    flex-shrink: 0;
+   }
+ }
++
++@media (max-width: 480px) {
++  .container {
++    padding: 12px;
++  }
++
++  .card {
++    padding: 16px;
++  }
++
++  .filter-actions .btn,
++  .form-actions .btn,
++  .inspections-table td:last-child .btn {
++    width: 100%;
++  }
++}
+\ No newline at end of file
+diff --git a/app/views/inspections/index.html.erb b/app/views/inspections/index.html.erb
+index f8a3098..06ad2c6 100644
+--- a/app/views/inspections/index.html.erb
++++ b/app/views/inspections/index.html.erb
+@@ -3,50 +3,53 @@
+     <div class="card filter-card">
+       <div class="filter-header">
+         <h2>工单筛选</h2>
++        <button type="button" class="btn btn-secondary btn-action filter-toggle-btn" id="filter-toggle-btn" aria-expanded="true" aria-controls="filter-panel-body">收起 / 展开筛选</button>
+       </div>
+-      <%= form_with url: inspections_path, method: :get, local: true, id: "filter-form", class: "filter-form" do %>
+-        <div class="form-field">
+-          <label for="region">所属区域</label>
+-          <select name="region" id="region">
+-            <option value="">全部区域</option>
+-            <option value="north" <%= "selected" if @region == "north" %>>北区 (north)</option>
+-            <option value="east" <%= "selected" if @region == "east" %>>东区 (east)</option>
+-            <option value="south" <%= "selected" if @region == "south" %>>南区 (south)</option>
+-            <option value="west" <%= "selected" if @region == "west" %>>西区 (west)</option>
+-          </select>
+-        </div>
++      <div id="filter-panel-body" class="filter-panel-body">
++        <%= form_with url: inspections_path, method: :get, local: true, id: "filter-form", class: "filter-form" do %>
++          <div class="form-field">
++            <label for="region">所属区域</label>
++            <select name="region" id="region">
++              <option value="">全部区域</option>
++              <option value="north" <%= "selected" if @region == "north" %>>北区 (north)</option>
++              <option value="east" <%= "selected" if @region == "east" %>>东区 (east)</option>
++              <option value="south" <%= "selected" if @region == "south" %>>南区 (south)</option>
++              <option value="west" <%= "selected" if @region == "west" %>>西区 (west)</option>
++            </select>
++          </div>
+ 
+-        <div class="form-field">
+-          <label for="priority">紧急程度</label>
+-          <select name="priority" id="priority">
+-            <option value="">全部级别</option>
+-            <option value="low" <%= "selected" if @priority == "low" %>>low（常规）</option>
+-            <option value="medium" <%= "selected" if @priority == "medium" %>>medium（中等）</option>
+-            <option value="high" <%= "selected" if @priority == "high" %>>high（高优）</option>
+-            <option value="critical" <%= "selected" if @priority == "critical" %>>critical（紧急）</option>
+-          </select>
+-        </div>
++          <div class="form-field">
++            <label for="priority">紧急程度</label>
++            <select name="priority" id="priority">
++              <option value="">全部级别</option>
++              <option value="low" <%= "selected" if @priority == "low" %>>low（常规）</option>
++              <option value="medium" <%= "selected" if @priority == "medium" %>>medium（中等）</option>
++              <option value="high" <%= "selected" if @priority == "high" %>>high（高优）</option>
++              <option value="critical" <%= "selected" if @priority == "critical" %>>critical（紧急）</option>
++            </select>
++          </div>
+ 
+-        <div class="form-field">
+-          <label for="status">工单状态</label>
+-          <select name="status" id="status">
+-            <option value="">全部状态</option>
+-            <option value="open" <%= "selected" if @status == "open" %>>待处理 (open)</option>
+-            <option value="in_progress" <%= "selected" if @status == "in_progress" %>>巡检中 (in_progress)</option>
+-            <option value="completed" <%= "selected" if @status == "completed" %>>已完成 (completed)</option>
+-          </select>
+-        </div>
++          <div class="form-field">
++            <label for="status">工单状态</label>
++            <select name="status" id="status">
++              <option value="">全部状态</option>
++              <option value="open" <%= "selected" if @status == "open" %>>待处理 (open)</option>
++              <option value="in_progress" <%= "selected" if @status == "in_progress" %>>巡检中 (in_progress)</option>
++              <option value="completed" <%= "selected" if @status == "completed" %>>已完成 (completed)</option>
++            </select>
++          </div>
+ 
+-        <div class="form-field">
+-          <label for="q">关键词</label>
+-          <input type="text" name="q" id="q" value="<%= @q %>" placeholder="工单号 / 设备 / 巡检员">
+-        </div>
++          <div class="form-field">
++            <label for="q">关键词</label>
++            <input type="text" name="q" id="q" value="<%= @q %>" placeholder="工单号 / 设备 / 巡检员">
++          </div>
+ 
+-        <div class="filter-actions">
+-          <button type="submit" class="btn btn-action" id="apply-filter-btn">应用筛选</button>
+-          <%= link_to "重置", inspections_path, class: "btn btn-secondary btn-action", id: "reset-filter-btn" %>
+-        </div>
+-      <% end %>
++          <div class="filter-actions">
++            <button type="submit" class="btn btn-action" id="apply-filter-btn">应用筛选</button>
++            <%= link_to "重置", inspections_path, class: "btn btn-secondary btn-action", id: "reset-filter-btn" %>
++          </div>
++        <% end %>
++      </div>
+     </div>
+   </aside>
+ 
+@@ -77,19 +80,19 @@
+             <tbody>
+               <% if @tickets.empty? %>
+                 <tr>
+-                  <td colspan="8">暂无符合筛选条件的巡检工单。</td>
++                  <td colspan="8" data-label="提示">暂无符合筛选条件的巡检工单。</td>
+                 </tr>
+               <% else %>
+                 <% @tickets.each do |ticket| %>
+                   <tr>
+-                    <td><strong><%= ticket.ticket_no %></strong></td>
+-                    <td><%= ticket.site.name %></td>
+-                    <td><%= ticket.equipment_name %></td>
+-                    <td><%= ticket.inspector_name %></td>
+-                    <td><span class="badge badge--<%= ticket.priority %>"><%= ticket.priority %></span></td>
+-                    <td><span class="badge"><%= ticket.status %></span></td>
+-                    <td><%= format("%.1f", ticket.temperature_c) %></td>
+-                    <td>
++                    <td data-label="工单编号"><strong><%= ticket.ticket_no %></strong></td>
++                    <td data-label="站点名称"><%= ticket.site.name %></td>
++                    <td data-label="设备名称"><%= ticket.equipment_name %></td>
++                    <td data-label="巡检员"><%= ticket.inspector_name %></td>
++                    <td data-label="优先级"><span class="badge badge--<%= ticket.priority %>"><%= ticket.priority %></span></td>
++                    <td data-label="状态"><span class="badge"><%= ticket.status %></span></td>
++                    <td data-label="温度 (°C)"><%= format("%.1f", ticket.temperature_c) %></td>
++                    <td data-label="操作">
+                       <%= link_to "查看详情", inspection_path(ticket), class: "btn btn-secondary btn-action", "data-turbo-frame" => "_top" %>
+                     </td>
+                   </tr>
+@@ -113,4 +116,4 @@
+       </turbo-frame>
+     </div>
+   </section>
+-</div>
++</div>
+\ No newline at end of file
+diff --git a/app/views/inspections/new.html.erb b/app/views/inspections/new.html.erb
+index 6d675d5..1ba2b50 100644
+--- a/app/views/inspections/new.html.erb
++++ b/app/views/inspections/new.html.erb
+@@ -1,6 +1,9 @@
+ <section class="card">
+   <h1>新建外勤巡检工单</h1>
+ 
++  <div id="offline-draft-banner" data-testid="offline-draft-banner" class="alert-banner alert-banner--warn" role="alert" hidden></div>
++  <div id="draft-restored-banner" data-testid="draft-restored-banner" class="alert-banner alert-banner--info" role="status" hidden></div>
++
+   <% if @ticket.errors.any? %>
+     <div class="flash-notice" role="alert">
+       <ul>
+@@ -11,7 +14,7 @@
+     </div>
+   <% end %>
+ 
+-  <%= form_with model: @ticket, url: inspections_path, html: { id: "new-inspection-form", class: "form-grid" } do |f| %>
++  <%= form_with model: @ticket, url: inspections_path, html: { id: "new-inspection-form", class: "form-grid", "data-draft-form" => "true" } do |f| %>
+     <div class="form-field">
+       <%= f.label :ticket_no, "工单编号（留空自动生成）" %>
+       <%= f.text_field :ticket_no, placeholder: "例如 FO-2026-0999" %>
+@@ -57,4 +60,4 @@
+       <%= link_to "返回列表", inspections_path, class: "btn btn-secondary btn-action" %>
+     </div>
+   <% end %>
+-</section>
++</section>
+\ No newline at end of file

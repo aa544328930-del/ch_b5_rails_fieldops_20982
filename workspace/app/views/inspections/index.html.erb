@@ -1,0 +1,116 @@
+<div class="portal-layout">
+  <aside class="filter-sidebar" id="filter-drawer" aria-label="筛选条件">
+    <div class="card filter-card">
+      <div class="filter-header">
+        <h2>工单筛选</h2>
+      </div>
+      <%= form_with url: inspections_path, method: :get, local: true, id: "filter-form", class: "filter-form" do %>
+        <div class="form-field">
+          <label for="region">所属区域</label>
+          <select name="region" id="region">
+            <option value="">全部区域</option>
+            <option value="north" <%= "selected" if @region == "north" %>>北区 (north)</option>
+            <option value="east" <%= "selected" if @region == "east" %>>东区 (east)</option>
+            <option value="south" <%= "selected" if @region == "south" %>>南区 (south)</option>
+            <option value="west" <%= "selected" if @region == "west" %>>西区 (west)</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="priority">紧急程度</label>
+          <select name="priority" id="priority">
+            <option value="">全部级别</option>
+            <option value="low" <%= "selected" if @priority == "low" %>>low（常规）</option>
+            <option value="medium" <%= "selected" if @priority == "medium" %>>medium（中等）</option>
+            <option value="high" <%= "selected" if @priority == "high" %>>high（高优）</option>
+            <option value="critical" <%= "selected" if @priority == "critical" %>>critical（紧急）</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="status">工单状态</label>
+          <select name="status" id="status">
+            <option value="">全部状态</option>
+            <option value="open" <%= "selected" if @status == "open" %>>待处理 (open)</option>
+            <option value="in_progress" <%= "selected" if @status == "in_progress" %>>巡检中 (in_progress)</option>
+            <option value="completed" <%= "selected" if @status == "completed" %>>已完成 (completed)</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="q">关键词</label>
+          <input type="text" name="q" id="q" value="<%= @q %>" placeholder="工单号 / 设备 / 巡检员">
+        </div>
+
+        <div class="filter-actions">
+          <button type="submit" class="btn btn-action" id="apply-filter-btn">应用筛选</button>
+          <%= link_to "重置", inspections_path, class: "btn btn-secondary btn-action", id: "reset-filter-btn" %>
+        </div>
+      <% end %>
+    </div>
+  </aside>
+
+  <section class="portal-main">
+    <div class="card">
+      <div class="toolbar-row">
+        <h1>外勤设备巡检工单</h1>
+        <%= link_to "新建巡检工单", new_inspection_path, class: "btn btn-action", id: "main-new-ticket-btn" %>
+      </div>
+
+      <turbo-frame id="inspections_list">
+        <p class="result-meta">当前匹配共 <strong><%= @total_count %></strong> 条工单（第 <%= @page %> / <%= @total_pages %> 页）</p>
+
+        <div class="table-wrap">
+          <table class="inspections-table">
+            <thead>
+              <tr>
+                <th>工单编号</th>
+                <th>站点名称</th>
+                <th>设备名称</th>
+                <th>巡检员</th>
+                <th>优先级</th>
+                <th>状态</th>
+                <th>温度 (°C)</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% if @tickets.empty? %>
+                <tr>
+                  <td colspan="8">暂无符合筛选条件的巡检工单。</td>
+                </tr>
+              <% else %>
+                <% @tickets.each do |ticket| %>
+                  <tr>
+                    <td><strong><%= ticket.ticket_no %></strong></td>
+                    <td><%= ticket.site.name %></td>
+                    <td><%= ticket.equipment_name %></td>
+                    <td><%= ticket.inspector_name %></td>
+                    <td><span class="badge badge--<%= ticket.priority %>"><%= ticket.priority %></span></td>
+                    <td><span class="badge"><%= ticket.status %></span></td>
+                    <td><%= format("%.1f", ticket.temperature_c) %></td>
+                    <td>
+                      <%= link_to "查看详情", inspection_path(ticket), class: "btn btn-secondary btn-action", "data-turbo-frame" => "_top" %>
+                    </td>
+                  </tr>
+                <% end %>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+
+        <nav class="pagination-bar" aria-label="分页导航">
+          <% if @page > 1 %>
+            <%= link_to "上一页", inspections_path(region: @region, priority: @priority, status: @status, q: @q, page: @page - 1), class: "btn btn-secondary btn-action page-link" %>
+          <% end %>
+          <% (1..@total_pages).each do |p| %>
+            <%= link_to "第 #{p} 页", inspections_path(region: @region, priority: @priority, status: @status, q: @q, page: p), class: "btn #{p == @page ? '' : 'btn-secondary'} btn-action page-link" %>
+          <% end %>
+          <% if @page < @total_pages %>
+            <%= link_to "下一页", inspections_path(region: @region, priority: @priority, status: @status, q: @q, page: @page + 1), class: "btn btn-secondary btn-action page-link" %>
+          <% end %>
+        </nav>
+      </turbo-frame>
+    </div>
+  </section>
+</div>

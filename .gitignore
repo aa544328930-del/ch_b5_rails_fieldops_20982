@@ -1,0 +1,32 @@
+# Secrets & SQLite databases
+workspace/config/master.key
+workspace/storage/*.sqlite3
+workspace/storage/*.sqlite3-shm
+workspace/storage/*.sqlite3-wal
+workspace/db/*.sqlite3
+workspace/db/*.sqlite3-*
+
+# Logs & temp files
+workspace/log/*.log
+workspace/tmp/*
+!workspace/log/.keep
+!workspace/tmp/.keep
+!workspace/tmp/pids/
+!workspace/tmp/pids/.keep
+!workspace/tmp/storage/
+!workspace/tmp/storage/.keep
+
+# Bundler local vendor
+workspace/.bundle/
+workspace/vendor/bundle/
+
+# OS & editor artifacts
+.sandbox_tmp/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Node verifier dependencies
+verifier/node_modules/

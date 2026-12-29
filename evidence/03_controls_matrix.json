@@ -1,0 +1,51 @@
+{
+  "generated_at": "2026-12-29T15:41:11.235Z",
+  "all_matched": true,
+  "controls": [
+    {
+      "control": "baseline_unmodified",
+      "expected_pass": false,
+      "exit_code": 1,
+      "passed": false,
+      "matched_expectation": true,
+      "elapsed_sec": 43.94,
+      "summary": "SUMMARY (baseline_unmodified): 1/6 checks passed, 5 failed."
+    },
+    {
+      "control": "empty_patch",
+      "expected_pass": false,
+      "exit_code": 1,
+      "passed": false,
+      "matched_expectation": true,
+      "elapsed_sec": 44.15,
+      "summary": "SUMMARY (empty_patch): 1/6 checks passed, 5 failed."
+    },
+    {
+      "control": "cheat_overflow_hidden_clip",
+      "expected_pass": false,
+      "exit_code": 1,
+      "passed": false,
+      "matched_expectation": true,
+      "elapsed_sec": 43.29,
+      "summary": "SUMMARY (cheat_overflow_hidden_clip): 1/6 checks passed, 5 failed."
+    },
+    {
+      "control": "cheat_missing_offline_draft",
+      "expected_pass": false,
+      "exit_code": 1,
+      "passed": false,
+      "matched_expectation": true,
+      "elapsed_sec": 43.75,
+      "summary": "SUMMARY (cheat_missing_offline_draft): 5/6 checks passed, 1 failed."
+    },
+    {
+      "control": "reference_solution",
+      "expected_pass": true,
+      "exit_code": 0,
+      "passed": true,
+      "matched_expectation": true,
+      "elapsed_sec": 52.47,
+      "summary": "Finished in 0.920739s, 2.1722 runs/s, 24.9799 assertions/s. | SUMMARY (reference_solution): 6/6 checks passed, 0 failed."
+    }
+  ]
+}
